@@ -598,18 +598,16 @@ const correct =
                 </div>
 
                 <span className="flex-shrink-0 text-xs font-bold">
-                  {prediction
-  ? getPredictionLabel(
-      prediction
-    )
-  : "—"}{" "}
-{isFinished &&
-  prediction &&
-  actualResult &&
-  getPickResultIcon(
-    correct
-  )}
-                </span>
+  {isFinished
+    ? prediction
+      ? getPredictionLabel(prediction)
+      : "—"
+    : "🔒 Pick Hidden"}{" "}
+  {isFinished &&
+    prediction &&
+    actualResult &&
+    getPickResultIcon(correct)}
+</span>
               </div>
             );
           }
@@ -666,23 +664,18 @@ const correct =
               )
         }`}
       >
-        {getPlayerName(
-          pick.player_id
-        )}{" "}
-        <span className="font-normal">
-          —{" "}
-          {isFinished
-            ? `${goals} ${
-                goals === 1
-                  ? "goal"
-                  : "goals"
-              }`
-            : "Pending"}
-        </span>{" "}
-        {isFinished &&
-          getPickResultIcon(
-            correct
-          )}
+        {isFinished ? (
+  <>
+    {getPlayerName(pick.player_id)}{" "}
+    <span className="font-normal">
+      — {goals}{" "}
+      {goals === 1 ? "goal" : "goals"}
+    </span>{" "}
+    {getPickResultIcon(correct)}
+  </>
+) : (
+  "🔒 Pick Hidden"
+)}
       </span>
     );
   }
@@ -739,23 +732,20 @@ const correct =
               )
         }`}
       >
-        {getPlayerName(
-          pick.player_id
-        )}{" "}
-        <span className="font-normal">
-          —{" "}
-          {isFinished
-            ? `${assists} ${
-                assists === 1
-                  ? "assist"
-                  : "assists"
-              }`
-            : "Pending"}
-        </span>{" "}
-        {isFinished &&
-          getPickResultIcon(
-            correct
-          )}
+        {isFinished ? (
+  <>
+    {getPlayerName(pick.player_id)}{" "}
+    <span className="font-normal">
+      — {assists}{" "}
+      {assists === 1
+        ? "assist"
+        : "assists"}
+    </span>{" "}
+    {getPickResultIcon(correct)}
+  </>
+) : (
+  "🔒 Pick Hidden"
+)}
       </span>
     );
   }
@@ -799,18 +789,15 @@ const correct =
     : getPickResultClass(correct)
 }`}
             >
-              {getClubName(clubId)}{" "}
               {!isFinished ? (
-  <>
-    — Pending
-  </>
+  "🔒 Pick Hidden"
 ) : correct ? (
   <>
-    — Clean Sheet ✓
+    {getClubName(clubId)} — Clean Sheet ✓
   </>
 ) : (
   <>
-    — No Clean Sheet ✗
+    {getClubName(clubId)} — No Clean Sheet ✗
   </>
 )}
             </span>
