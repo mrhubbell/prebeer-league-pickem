@@ -4,6 +4,8 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import PageContainer from "@/components/layout/PageContainer";
 import BottomNavigation from "@/components/navigation/BottomNavigation";
 
+export const dynamic = "force-dynamic";
+
 export default async function FeaturedMatchesPage() {
   const { data: matchweeks, error } = await supabaseAdmin
     .from("matchweeks")
