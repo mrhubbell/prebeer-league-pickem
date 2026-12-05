@@ -610,7 +610,6 @@ if (!session?.access_token) {
    <SavePicksButton
   disabled={
     matchweekStatus === "LOCKED" ||
-    completedPicks !== totalFixtures ||
     saving
   }
   onClick={handleSave}
