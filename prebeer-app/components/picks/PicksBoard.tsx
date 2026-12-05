@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -126,7 +127,7 @@ export default function PicksBoard({
         return;
       }
 
-      if (!matchweekId === null) {
+      if (!matchweekId) {
         return;
       }
 
@@ -214,7 +215,7 @@ export default function PicksBoard({
         return;
       }
 
-      if (!matchweekId === null) {
+      if (!matchweekId) {
         return;
       }
 
@@ -242,15 +243,15 @@ export default function PicksBoard({
   }, [currentMember.memberId, matchweekId]);
 
   function handleSelection(
-  fixtureId: number,
-  result: string
-) {
-  if (matchweekStatus === "LOCKED") {
-    return;
-  }
+    fixtureId: number,
+    result: string
+  ) {
+    if (matchweekStatus === "LOCKED") {
+      return;
+    }
 
-  setSelections((prev) => ({
-    ...prev,
+    setSelections((prev) => ({
+      ...prev,
       [fixtureId]: result,
     }));
   }
@@ -298,41 +299,42 @@ export default function PicksBoard({
         );
 
   async function handleSave() {
-  const memberId = currentMember.memberId;
+    const memberId = currentMember.memberId;
 
-  if (!memberId) {
-    setMessage("You must be logged in to save picks.");
-    return;
-  }
+    if (!memberId) {
+      setMessage("You must be logged in to save picks.");
+      return;
+    }
 
     setSaving(true);
     setMessage("");
 
     const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
 
-const {
-  data: { session },
-} = await supabase.auth.getSession();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
 
-if (!session?.access_token) {
-  setMessage("You must be logged in to save picks.");
-  return;
-}
+    if (!session?.access_token) {
+      setMessage("You must be logged in to save picks.");
+      setSaving(false);
+      return;
+    }
 
     try {
       const response = await fetch("/api/picks/save", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${session.access_token}`,
-  },
-  body: JSON.stringify({
-    selections,
-  }),
-});
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          selections,
+        }),
+      });
 
       const result = await response.json();
 
@@ -473,148 +475,152 @@ if (!session?.access_token) {
 
   const now = new Date();
 
+  // Wildcard picks lock only when the final fixture kicks off.
   const bonusLocked =
-    fixtures.length > 0 &&
-    new Date(fixtures[0].kickoff_time) <= now;
+    matchweekStatus === "LOCKED" ||
+    fixtures.length === 0 ||
+    new Date(
+      fixtures[fixtures.length - 1].kickoff_time
+    ) <= now;
 
   return (
-  <div className="space-y-5 pb-24">
+    <div className="space-y-5 pb-24">
 
-    {/* Gameweek Header */}
-<div className="grid grid-cols-[120px_1fr] items-center gap-1 pt-1">
+      {/* Gameweek Header */}
+      <div className="grid grid-cols-[120px_1fr] items-center gap-1 pt-1">
 
-  {/* Compact Logo */}
-  <Link href="/" className="block">
-    <img
-      src="/images/pre-beer-league-logo.png"
-      alt="Pre-Beer League Pick 'Em"
-      className="h-[120px] w-[120px] object-contain"
-    />
-  </Link>
+        {/* Compact Logo */}
+        <Link href="/" className="block">
+          <img
+            src="/images/pre-beer-league-logo.png"
+            alt="Pre-Beer League Pick 'Em"
+            className="h-[120px] w-[120px] object-contain"
+          />
+        </Link>
 
-  {/* Gameweek Information */}
-  <div className="min-w-0 max-w-[220px]">
-    <h1 className="text-3xl font-black leading-tight">
-      Gameweek {weekNumber}
-    </h1>
+        {/* Gameweek Information */}
+        <div className="min-w-0 max-w-[220px]">
+          <h1 className="text-3xl font-black leading-tight">
+            Gameweek {weekNumber}
+          </h1>
 
-    <p className="mt-1 text-base font-semibold">
-      {completedPicks} of {totalFixtures} Picks Complete
-    </p>
+          <p className="mt-1 text-base font-semibold">
+            {completedPicks} of {totalFixtures} Picks Complete
+          </p>
 
-    <div className="mt-2 h-3 w-full rounded-full bg-slate-700">
-      <div
-        className="h-3 rounded-full bg-amber-400 transition-all duration-300"
-        style={{ width: `${progress}%` }}
-      />
-    </div>
+          <div className="mt-2 h-3 w-full rounded-full bg-slate-700">
+            <div
+              className="h-3 rounded-full bg-amber-400 transition-all duration-300"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
 
-    <p className="mt-2 text-sm text-slate-400">
-      Pick the result of every match.
-    </p>
-  </div>
-</div>
-
-<div className="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-  <div className="flex items-center justify-between gap-4">
-    <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Gameweek
-      </p>
-
-      <p className="mt-1 text-lg font-bold text-white">
-        Gameweek {weekNumber}
-      </p>
-    </div>
-
-    <select
-      value={matchweekId}
-      onChange={(event) => {
-        router.push(
-          `/picks?gameweek=${event.target.value}`
-        );
-      }}
-      className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-semibold text-white outline-none focus:border-amber-400"
-    >
-      {availableGameweeks.map((gameweek) => (
-        <option
-          key={gameweek.matchweek_id}
-          value={gameweek.matchweek_id}
-        >
-          Gameweek {gameweek.week_number}
-          {gameweek.status === "LOCKED"
-            ? " — Complete"
-            : " — Current"}
-        </option>
-      ))}
-    </select>
-  </div>
-</div>
-
-{matchweekStatus === "LOCKED" && (
-  <div className="mb-6 rounded-xl border border-amber-900/50 bg-amber-950/30 px-4 py-3 text-sm font-semibold text-amber-300">
-    🔒 Gameweek {weekNumber} is complete. Your picks are locked.
-  </div>
-)}
-
-    {/* Fixtures */}
-    {fixtures.map((fixture) => (
-      <FixtureCard
-        key={fixture.fixture_id}
-        fixture={fixture}
-        selection={
-          selections[fixture.fixture_id] ?? null
-        }
-        onSelect={handleSelection}
-        featuredMatchFixtureId={
-          featuredMatchFixtureId
-        }
-        gameOfTheWeekFixtureId={
-          gameOfTheWeekFixtureId
-        }
-        locked={
-          new Date(fixture.kickoff_time) <= now
-        }
-      />
-    ))}
-
-    {/* Bonus Picks */}
-    <BonusPicksCard
-      players={players}
-      clubs={clubs}
-      goalPick1={goalPick1}
-      goalPick2={goalPick2}
-      assistPick1={assistPick1}
-      assistPick2={assistPick2}
-      cleanSheetClubId={cleanSheetClubId}
-      onGoalPickChange={
-        handleGoalPickChange
-      }
-      onAssistPickChange={
-        handleAssistPickChange
-      }
-      onCleanSheetChange={
-        handleCleanSheetChange
-      }
-      locked={bonusLocked}
-    />
-
-    {/* Save Message */}
-    {message && (
-      <div className="rounded-xl bg-slate-800 p-4 text-center text-amber-300">
-        {message}
+          <p className="mt-2 text-sm text-slate-400">
+            Pick the result of every match.
+          </p>
+        </div>
       </div>
-    )}
 
-    {/* Save Button */}
-   <SavePicksButton
-  disabled={
-    matchweekStatus === "LOCKED" ||
-    saving
-  }
-  onClick={handleSave}
-/>
+      <div className="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Gameweek
+            </p>
 
-  </div>
-);
+            <p className="mt-1 text-lg font-bold text-white">
+              Gameweek {weekNumber}
+            </p>
+          </div>
+
+          <select
+            value={matchweekId}
+            onChange={(event) => {
+              router.push(
+                `/picks?gameweek=${event.target.value}`
+              );
+            }}
+            className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-semibold text-white outline-none focus:border-amber-400"
+          >
+            {availableGameweeks.map((gameweek) => (
+              <option
+                key={gameweek.matchweek_id}
+                value={gameweek.matchweek_id}
+              >
+                Gameweek {gameweek.week_number}
+                {gameweek.status === "LOCKED"
+                  ? " — Complete"
+                  : " — Current"}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {matchweekStatus === "LOCKED" && (
+        <div className="mb-6 rounded-xl border border-amber-900/50 bg-amber-950/30 px-4 py-3 text-sm font-semibold text-amber-300">
+          🔒 Gameweek {weekNumber} is complete. Your picks are locked.
+        </div>
+      )}
+
+      {/* Fixtures */}
+      {fixtures.map((fixture) => (
+        <FixtureCard
+          key={fixture.fixture_id}
+          fixture={fixture}
+          selection={
+            selections[fixture.fixture_id] ?? null
+          }
+          onSelect={handleSelection}
+          featuredMatchFixtureId={
+            featuredMatchFixtureId
+          }
+          gameOfTheWeekFixtureId={
+            gameOfTheWeekFixtureId
+          }
+          locked={
+            new Date(fixture.kickoff_time) <= now
+          }
+        />
+      ))}
+
+      {/* Bonus Picks */}
+      <BonusPicksCard
+        players={players}
+        clubs={clubs}
+        goalPick1={goalPick1}
+        goalPick2={goalPick2}
+        assistPick1={assistPick1}
+        assistPick2={assistPick2}
+        cleanSheetClubId={cleanSheetClubId}
+        onGoalPickChange={
+          handleGoalPickChange
+        }
+        onAssistPickChange={
+          handleAssistPickChange
+        }
+        onCleanSheetChange={
+          handleCleanSheetChange
+        }
+        locked={bonusLocked}
+      />
+
+      {/* Save Message */}
+      {message && (
+        <div className="rounded-xl bg-slate-800 p-4 text-center text-amber-300">
+          {message}
+        </div>
+      )}
+
+      {/* Save Button */}
+      <SavePicksButton
+        disabled={
+          matchweekStatus === "LOCKED" ||
+          saving
+        }
+        onClick={handleSave}
+      />
+
+    </div>
+  );
 }

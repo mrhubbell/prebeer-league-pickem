@@ -1,4 +1,6 @@
+
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { areWildcardPicksLocked } from "@/services/picksService";
 
 export interface AssistPick {
   player_id: number;
@@ -26,6 +28,11 @@ export async function saveAssistPicks(
   matchweekId: number,
   picks: AssistPick[]
 ) {
+  if (await areWildcardPicksLocked(matchweekId)) {
+    throw new Error(
+      "Wildcard picks are locked because the final match has started."
+    );
+  }
 
   if (picks.length !== 2) {
     throw new Error(
@@ -33,10 +40,7 @@ export async function saveAssistPicks(
     );
   }
 
-  if (
-    picks[0].player_id ===
-    picks[1].player_id
-  ) {
+  if (picks[0].player_id === picks[1].player_id) {
     throw new Error(
       "Assist picks must be unique."
     );

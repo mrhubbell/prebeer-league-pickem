@@ -1,4 +1,6 @@
+
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { areWildcardPicksLocked } from "@/services/picksService";
 
 export interface GoalScorerPick {
   player_id: number;
@@ -26,6 +28,12 @@ export async function saveGoalScorerPicks(
   matchweekId: number,
   picks: GoalScorerPick[]
 ) {
+  if (await areWildcardPicksLocked(matchweekId)) {
+    throw new Error(
+      "Wildcard picks are locked because the final match has started."
+    );
+  }
+
   // Must have exactly two picks
   if (picks.length !== 2) {
     throw new Error("Exactly two goalscorers must be selected.");

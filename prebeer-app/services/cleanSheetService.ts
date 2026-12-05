@@ -1,4 +1,6 @@
+
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { areWildcardPicksLocked } from "@/services/picksService";
 
 export interface CleanSheetPick {
   club_id: number;
@@ -27,6 +29,11 @@ export async function saveCleanSheetPick(
   matchweekId: number,
   pick: CleanSheetPick
 ) {
+  if (await areWildcardPicksLocked(matchweekId)) {
+    throw new Error(
+      "Wildcard picks are locked because the final match has started."
+    );
+  }
 
   const row = {
     member_id: memberId,
