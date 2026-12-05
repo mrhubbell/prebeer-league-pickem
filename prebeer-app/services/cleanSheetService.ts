@@ -1,6 +1,8 @@
-
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { areWildcardPicksLocked } from "@/services/picksService";
+import {
+  areWildcardPicksLocked,
+  getEligibleWildcardClubIds,
+} from "@/services/picksService";
 
 export interface CleanSheetPick {
   club_id: number;
@@ -15,12 +17,9 @@ export async function getCleanSheetPick(
     .select("club_id")
     .eq("member_id", memberId)
     .eq("matchweek_id", matchweekId)
-    .single();
+    .maybeSingle();
 
-  if (error && error.code !== "PGRST116") {
-    throw error;
-  }
-
+  if (error) throw error;
   return data;
 }
 
@@ -35,22 +34,47 @@ export async function saveCleanSheetPick(
     );
   }
 
-  const row = {
-    member_id: memberId,
-    matchweek_id: matchweekId,
-    club_id: pick.club_id,
-    updated_at: new Date().toISOString(),
-  };
+  if (!Number.isInteger(pick.club_id) || pick.club_id <= 0) {
+    throw new Error("Select a valid club for your clean sheet pick.");
+  }
+
+  const { data: existing, error: existingError } =
+    await supabaseAdmin
+      .from("clean_sheet_picks")
+      .select("club_id")
+      .eq("member_id", memberId)
+      .eq("matchweek_id", matchweekId)
+      .maybeSingle();
+
+  if (existingError) throw existingError;
+
+  if (existing) {
+    if (existing.club_id !== pick.club_id) {
+      throw new Error(
+        "Your clean sheet pick has already been saved and cannot be changed."
+      );
+    }
+    return { success: true };
+  }
+
+  const eligibleClubIds =
+    await getEligibleWildcardClubIds(matchweekId);
+
+  if (!eligibleClubIds.includes(pick.club_id)) {
+    throw new Error(
+      "That club's match has already kicked off. Choose a club with a match that has not started."
+    );
+  }
 
   const { error } = await supabaseAdmin
     .from("clean_sheet_picks")
-    .upsert(row, {
-      onConflict: "member_id,matchweek_id",
+    .insert({
+      member_id: memberId,
+      matchweek_id: matchweekId,
+      club_id: pick.club_id,
+      updated_at: new Date().toISOString(),
     });
 
   if (error) throw error;
-
-  return {
-    success: true,
-  };
+  return { success: true };
 }

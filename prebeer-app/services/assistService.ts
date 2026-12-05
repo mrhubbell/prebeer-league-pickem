@@ -1,6 +1,8 @@
-
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { areWildcardPicksLocked } from "@/services/picksService";
+import {
+  areWildcardPicksLocked,
+  isWildcardPlayerEligible,
+} from "@/services/picksService";
 
 export interface AssistPick {
   player_id: number;
@@ -19,7 +21,6 @@ export async function getAssistPicks(
     .order("pick_number");
 
   if (error) throw error;
-
   return data;
 }
 
@@ -34,36 +35,80 @@ export async function saveAssistPicks(
     );
   }
 
-  if (picks.length !== 2) {
-    throw new Error(
-      "Exactly two assisters must be selected."
-    );
+  if (
+    picks.length < 1 ||
+    picks.length > 2 ||
+    picks.some((pick) =>
+      ![1, 2].includes(pick.pick_number) ||
+      !Number.isInteger(pick.player_id) ||
+      pick.player_id <= 0
+    ) ||
+    new Set(picks.map((pick) => pick.pick_number)).size !== picks.length
+  ) {
+    throw new Error("Submit one or two valid assister picks.");
   }
 
-  if (picks[0].player_id === picks[1].player_id) {
-    throw new Error(
-      "Assist picks must be unique."
-    );
+  const { data: existing, error: existingError } =
+    await supabaseAdmin
+      .from("assists_picks")
+      .select("player_id, pick_number")
+      .eq("member_id", memberId)
+      .eq("matchweek_id", matchweekId);
+
+  if (existingError) throw existingError;
+
+  const existingByNumber = new Map(
+    (existing ?? []).map((pick) => [pick.pick_number, pick.player_id])
+  );
+
+  for (const pick of picks) {
+    const savedPlayerId = existingByNumber.get(pick.pick_number);
+
+    if (
+      savedPlayerId !== undefined &&
+      savedPlayerId !== pick.player_id
+    ) {
+      throw new Error(
+        `Assister #${pick.pick_number} has already been saved and cannot be changed.`
+      );
+    }
+
+    if (
+      savedPlayerId === undefined &&
+      !(await isWildcardPlayerEligible(matchweekId, pick.player_id))
+    ) {
+      throw new Error(
+        "That player's club has already kicked off. Choose a player from a match that has not started."
+      );
+    }
   }
 
-  const rows = picks.map((pick) => ({
-    member_id: memberId,
-    matchweek_id: matchweekId,
-    player_id: pick.player_id,
-    pick_number: pick.pick_number,
-    updated_at: new Date().toISOString(),
-  }));
+  const finalPicksByNumber = new Map<number, number>(existingByNumber);
+  for (const pick of picks) {
+    finalPicksByNumber.set(pick.pick_number, pick.player_id);
+  }
+  const finalPlayerIds = Array.from(finalPicksByNumber.values());
+  if (new Set(finalPlayerIds).size !== finalPlayerIds.length) {
+    throw new Error("Wildcard player picks must be unique.");
+  }
 
-  const { error } = await supabaseAdmin
-    .from("assists_picks")
-    .upsert(rows, {
-      onConflict:
-        "member_id,matchweek_id,pick_number",
-    });
+  const rows = picks
+    .filter((pick) => !existingByNumber.has(pick.pick_number))
+    .map((pick) => ({
+      member_id: memberId,
+      matchweek_id: matchweekId,
+      player_id: pick.player_id,
+      pick_number: pick.pick_number,
+      updated_at: new Date().toISOString(),
+    }));
 
-  if (error) throw error;
+  if (rows.length > 0) {
+    const { error } = await supabaseAdmin
+      .from("assists_picks")
+      .insert(rows);
 
-  return {
-    success: true,
-  };
+    if (error) throw error;
+  }
+
+  return { success: true };
 }

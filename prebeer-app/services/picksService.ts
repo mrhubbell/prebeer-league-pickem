@@ -339,3 +339,48 @@ export async function areWildcardPicksLocked(
 
   return new Date(fixtures[0].kickoff_time) <= new Date();
 }
+
+
+// Returns clubs that still have at least one fixture whose kickoff
+// has not passed. Used by both the UI and server-side validation.
+export async function getEligibleWildcardClubIds(
+  matchweekId: number
+): Promise<number[]> {
+  const { data: fixtures, error } = await supabaseAdmin
+    .from("fixtures")
+    .select("kickoff_time, home_club_id, away_club_id")
+    .eq("matchweek_id", matchweekId);
+
+  if (error) throw error;
+
+  const now = new Date();
+  const eligibleClubIds = new Set<number>();
+
+  for (const fixture of fixtures ?? []) {
+    if (new Date(fixture.kickoff_time) > now) {
+      eligibleClubIds.add(fixture.home_club_id);
+      eligibleClubIds.add(fixture.away_club_id);
+    }
+  }
+
+  return Array.from(eligibleClubIds);
+}
+
+export async function isWildcardPlayerEligible(
+  matchweekId: number,
+  playerId: number
+): Promise<boolean> {
+  const { data: player, error } = await supabaseAdmin
+    .from("players")
+    .select("club_id")
+    .eq("player_id", playerId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!player) return false;
+
+  const eligibleClubIds =
+    await getEligibleWildcardClubIds(matchweekId);
+
+  return eligibleClubIds.includes(player.club_id);
+}

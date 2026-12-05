@@ -58,6 +58,12 @@ export default function PicksBoard({
   const [cleanSheetClubId, setCleanSheetClubId] =
     useState<number | null>(null);
 
+  const [goalPick1Saved, setGoalPick1Saved] = useState(false);
+  const [goalPick2Saved, setGoalPick2Saved] = useState(false);
+  const [assistPick1Saved, setAssistPick1Saved] = useState(false);
+  const [assistPick2Saved, setAssistPick2Saved] = useState(false);
+  const [cleanSheetSaved, setCleanSheetSaved] = useState(false);
+
   const { currentMember } = useMember();
 
   useEffect(() => {
@@ -124,6 +130,8 @@ export default function PicksBoard({
       if (!currentMember.memberId) {
         setGoalPick1(null);
         setGoalPick2(null);
+        setGoalPick1Saved(false);
+        setGoalPick2Saved(false);
         return;
       }
 
@@ -149,6 +157,8 @@ export default function PicksBoard({
 
           setGoalPick1(pick1?.player_id ?? null);
           setGoalPick2(pick2?.player_id ?? null);
+          setGoalPick1Saved(Boolean(pick1));
+          setGoalPick2Saved(Boolean(pick2));
         }
       } catch (err) {
         console.error(
@@ -166,6 +176,8 @@ export default function PicksBoard({
       if (!currentMember.memberId) {
         setAssistPick1(null);
         setAssistPick2(null);
+        setAssistPick1Saved(false);
+        setAssistPick2Saved(false);
         return;
       }
 
@@ -196,6 +208,8 @@ export default function PicksBoard({
           setAssistPick2(
             pick2?.player_id ?? null
           );
+          setAssistPick1Saved(Boolean(pick1));
+          setAssistPick2Saved(Boolean(pick2));
         }
       } catch (err) {
         console.error(
@@ -212,6 +226,7 @@ export default function PicksBoard({
     async function loadCleanSheetPick() {
       if (!currentMember.memberId) {
         setCleanSheetClubId(null);
+        setCleanSheetSaved(false);
         return;
       }
 
@@ -230,6 +245,7 @@ export default function PicksBoard({
           setCleanSheetClubId(
             result.pick?.club_id ?? null
           );
+          setCleanSheetSaved(Boolean(result.pick));
         }
       } catch (err) {
         console.error(
@@ -261,9 +277,9 @@ export default function PicksBoard({
     playerId: number
   ) {
     if (pickNumber === 1) {
-      setGoalPick1(playerId);
+      if (!goalPick1Saved) setGoalPick1(playerId || null);
     } else {
-      setGoalPick2(playerId);
+      if (!goalPick2Saved) setGoalPick2(playerId || null);
     }
   }
 
@@ -272,16 +288,16 @@ export default function PicksBoard({
     playerId: number
   ) {
     if (pickNumber === 1) {
-      setAssistPick1(playerId);
+      if (!assistPick1Saved) setAssistPick1(playerId || null);
     } else {
-      setAssistPick2(playerId);
+      if (!assistPick2Saved) setAssistPick2(playerId || null);
     }
   }
 
   function handleCleanSheetChange(
     clubId: number
   ) {
-    setCleanSheetClubId(clubId);
+    if (!cleanSheetSaved) setCleanSheetClubId(clubId || null);
   }
 
   const completedPicks = useMemo(
@@ -342,95 +358,80 @@ export default function PicksBoard({
         throw new Error(result.message);
       }
 
-      if (
-        matchweekId &&
-        goalPick1 &&
-        goalPick2
-      ) {
-        const goalResponse = await fetch(
-          "/api/goalscorers/save",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              memberId: Number(memberId),
-              matchweekId: matchweekId,
-              picks: [
-                {
-                  player_id: goalPick1,
-                  pick_number: 1,
-                },
-                {
-                  player_id: goalPick2,
-                  pick_number: 2,
-                },
-              ],
-            }),
-          }
-        );
+      const unsavedGoalPicks = [
+        ...(goalPick1 && !goalPick1Saved
+          ? [{ player_id: goalPick1, pick_number: 1 }]
+          : []),
+        ...(goalPick2 && !goalPick2Saved
+          ? [{ player_id: goalPick2, pick_number: 2 }]
+          : []),
+      ];
 
-        const goalResult =
-          await goalResponse.json();
+      if (matchweekId && unsavedGoalPicks.length > 0) {
+        const goalResponse = await fetch("/api/goalscorers/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            memberId: Number(memberId),
+            matchweekId,
+            picks: unsavedGoalPicks,
+          }),
+        });
 
-        if (
-          !goalResponse.ok ||
-          !goalResult.success
-        ) {
+        const goalResult = await goalResponse.json();
+        if (!goalResponse.ok || !goalResult.success) {
           throw new Error(
-            goalResult.message ??
-              "Unable to save goalscorer picks."
+            goalResult.message ?? "Unable to save goalscorer picks."
           );
+        }
+
+        if (unsavedGoalPicks.some((pick) => pick.pick_number === 1)) {
+          setGoalPick1Saved(true);
+        }
+        if (unsavedGoalPicks.some((pick) => pick.pick_number === 2)) {
+          setGoalPick2Saved(true);
+        }
+      }
+
+      const unsavedAssistPicks = [
+        ...(assistPick1 && !assistPick1Saved
+          ? [{ player_id: assistPick1, pick_number: 1 }]
+          : []),
+        ...(assistPick2 && !assistPick2Saved
+          ? [{ player_id: assistPick2, pick_number: 2 }]
+          : []),
+      ];
+
+      if (matchweekId && unsavedAssistPicks.length > 0) {
+        const assistResponse = await fetch("/api/assists/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            memberId: Number(memberId),
+            matchweekId,
+            picks: unsavedAssistPicks,
+          }),
+        });
+
+        const assistResult = await assistResponse.json();
+        if (!assistResponse.ok || !assistResult.success) {
+          throw new Error(
+            assistResult.message ?? "Unable to save assist picks."
+          );
+        }
+
+        if (unsavedAssistPicks.some((pick) => pick.pick_number === 1)) {
+          setAssistPick1Saved(true);
+        }
+        if (unsavedAssistPicks.some((pick) => pick.pick_number === 2)) {
+          setAssistPick2Saved(true);
         }
       }
 
       if (
         matchweekId &&
-        assistPick1 &&
-        assistPick2
-      ) {
-        const assistResponse = await fetch(
-          "/api/assists/save",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              memberId: Number(memberId),
-              matchweekId: matchweekId,
-              picks: [
-                {
-                  player_id: assistPick1,
-                  pick_number: 1,
-                },
-                {
-                  player_id: assistPick2,
-                  pick_number: 2,
-                },
-              ],
-            }),
-          }
-        );
-
-        const assistResult =
-          await assistResponse.json();
-
-        if (
-          !assistResponse.ok ||
-          !assistResult.success
-        ) {
-          throw new Error(
-            assistResult.message ??
-              "Unable to save assist picks."
-          );
-        }
-      }
-
-      if (
-        matchweekId &&
-        cleanSheetClubId
+        cleanSheetClubId &&
+        !cleanSheetSaved
       ) {
         const cleanSheetResponse = await fetch(
           "/api/cleansheets/save",
@@ -461,6 +462,7 @@ export default function PicksBoard({
               "Unable to save clean sheet pick."
           );
         }
+        setCleanSheetSaved(true);
       }
 
       setMessage("✅ Picks saved successfully!");
@@ -474,6 +476,17 @@ export default function PicksBoard({
   }
 
   const now = new Date();
+
+  const eligibleClubIds = Array.from(
+    new Set<number>(
+      fixtures
+        .filter((fixture) => new Date(fixture.kickoff_time) > now)
+        .flatMap((fixture) => [
+          Number(fixture.home_club_id),
+          Number(fixture.away_club_id),
+        ])
+    )
+  );
 
   // Wildcard picks lock only when the final fixture kicks off.
   const bonusLocked =
@@ -593,6 +606,12 @@ export default function PicksBoard({
         assistPick1={assistPick1}
         assistPick2={assistPick2}
         cleanSheetClubId={cleanSheetClubId}
+        eligibleClubIds={eligibleClubIds}
+        goalPick1Saved={goalPick1Saved}
+        goalPick2Saved={goalPick2Saved}
+        assistPick1Saved={assistPick1Saved}
+        assistPick2Saved={assistPick2Saved}
+        cleanSheetSaved={cleanSheetSaved}
         onGoalPickChange={
           handleGoalPickChange
         }
