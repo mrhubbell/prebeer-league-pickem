@@ -1,7 +1,7 @@
 import { processGameweek } from "./processGameweek";
 
 async function runTest() {
-  const gameweekId = 1;
+  const gameweekId = 8;
 
   console.log("");
   console.log("🍺 PRE-BEER COMPLETE GAMEWEEK PROCESS TEST");

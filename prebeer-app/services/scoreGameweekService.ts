@@ -15,11 +15,31 @@ import { scoreMatchPredictions } from "@/services/gameweekScoring/matchPredictio
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export async function scoreGameweek(matchweekId: number) {
-  
+
+  // Initialize every league member at zero so nobody retains
+  // an outdated weekly score if they earned no points.
+  const { data: members, error: membersError } =
+    await supabaseAdmin
+      .from("members")
+      .select("member_id");
+
+  if (membersError) throw membersError;
+
+  const totals: Record<number, number> = {};
+
+  for (const member of members ?? []) {
+    totals[member.member_id] = 0;
+  }
+
   const {
-  totals,
-  correctPredictions,
-} = await scoreMatchPredictions(matchweekId);
+    totals: predictionTotals,
+    correctPredictions,
+  } = await scoreMatchPredictions(matchweekId);
+
+  for (const [memberId, points] of Object.entries(predictionTotals)) {
+    totals[Number(memberId)] =
+      (totals[Number(memberId)] ?? 0) + points;
+  }
 await scoreGoalScorerPicks(
   matchweekId,
   totals

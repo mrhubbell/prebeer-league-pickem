@@ -42,20 +42,8 @@ export async function syncGameweekPerformance(
 
   if (players.length === 0) {
     console.log(
-      "ℹ️ FPL returned no player performance data."
+      "ℹ️ FPL returned no player performance data. Fixture-based clean sheet processing will continue."
     );
-
-    return {
-      gameweekId,
-      fixturesProcessed: 0,
-      goals: 0,
-      assists: 0,
-      cleanSheets: 0,
-      deletedGoals: 0,
-      deletedAssists: 0,
-      deletedCleanSheets: 0,
-      dryRun,
-    };
   }
 
   // 2. Get player → club mapping
@@ -90,28 +78,28 @@ export async function syncGameweekPerformance(
     error: fixtureError,
   } = await supabaseAdmin
     .from("fixtures")
-.select(
-  "fixture_id, finished, finished_provisional"
-)
-.eq("matchweek_id", gameweekId);
+    .select(
+      "fixture_id, finished, finished_provisional, home_club_id, away_club_id, home_score, away_score"
+    )
+    .eq("matchweek_id", gameweekId);
 
   if (fixtureError) {
     throw fixtureError;
   }
 
+  const finishedFixtures = (fixtures ?? []).filter(
+    (fixture) =>
+      fixture.finished ||
+      fixture.finished_provisional
+  );
+
   const finishedFixtureIds = new Set(
-  (fixtures ?? [])
-    .filter(
-      (fixture) =>
-        fixture.finished ||
-        fixture.finished_provisional
-    )
-    .map(
+    finishedFixtures.map(
       (fixture) => fixture.fixture_id
     )
-);
+  );
 
-  // Only keep results belonging to completed fixtures
+  // Only keep goals and assists belonging to completed fixtures.
   const goals = transformed.goals.filter(
     (goal) =>
       finishedFixtureIds.has(goal.fixture_id)
@@ -119,18 +107,53 @@ export async function syncGameweekPerformance(
 
   const assists = transformed.assists.filter(
     (assist) =>
-      finishedFixtureIds.has(
-        assist.fixture_id
-      )
+      finishedFixtureIds.has(assist.fixture_id)
   );
 
-  const cleanSheets =
-    transformed.cleanSheets.filter(
-      (cleanSheet) =>
-        finishedFixtureIds.has(
-          cleanSheet.fixture_id
-        )
-    );
+  // Pre-Beer clean sheets are team-level results, not individual
+  // FPL player clean-sheet points. Use the actual fixture score.
+  // Skip fixtures whose scores or club IDs are not available yet.
+  const cleanSheets = finishedFixtures.flatMap((fixture) => {
+    const {
+      fixture_id,
+      home_club_id,
+      away_club_id,
+      home_score,
+      away_score,
+    } = fixture;
+
+    if (
+      typeof home_score !== "number" ||
+      typeof away_score !== "number" ||
+      typeof home_club_id !== "number" ||
+      typeof away_club_id !== "number"
+    ) {
+      throw new Error(
+        `Cannot calculate clean sheets for completed fixture ${fixture_id}: score or club IDs are missing. No performance records were changed.`
+      );
+    }
+
+    const fixtureCleanSheets: {
+      fixture_id: number;
+      club_id: number;
+    }[] = [];
+
+    if (away_score === 0) {
+      fixtureCleanSheets.push({
+        fixture_id,
+        club_id: home_club_id,
+      });
+    }
+
+    if (home_score === 0) {
+      fixtureCleanSheets.push({
+        fixture_id,
+        club_id: away_club_id,
+      });
+    }
+
+    return fixtureCleanSheets;
+  });
 
   console.log(
     `Finished fixtures: ${finishedFixtureIds.size}`
@@ -147,6 +170,11 @@ export async function syncGameweekPerformance(
   console.log(
     `Clean sheets to write: ${cleanSheets.length}`
   );
+
+  if (cleanSheets.length > 0) {
+    console.log("Clean sheet records (fixture_id → club_id):");
+    console.table(cleanSheets);
+  }
 
   console.log("");
 
