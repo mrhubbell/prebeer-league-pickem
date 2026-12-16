@@ -12,7 +12,7 @@ export async function GET() {
         .select("matchweek_id, week_number, status")
         .eq("status", "OPEN")
         .order("week_number", {
-          ascending: false,
+          ascending: true,
         })
         .limit(1)
         .maybeSingle();
