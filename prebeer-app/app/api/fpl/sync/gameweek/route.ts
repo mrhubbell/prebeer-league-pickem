@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -5,11 +6,8 @@ import { processGameweek } from "@/services/fpl/processGameweek";
 
 export async function GET(request: Request) {
   try {
-    const syncSecret =
-      process.env.FPL_SYNC_SECRET;
-
-    const authorization =
-      request.headers.get("authorization");
+    const syncSecret = process.env.FPL_SYNC_SECRET;
+    const authorization = request.headers.get("authorization");
 
     if (
       !syncSecret ||
@@ -20,53 +18,71 @@ export async function GET(request: Request) {
           success: false,
           message: "Unauthorized.",
         },
-        {
-          status: 401,
-        }
+        { status: 401 }
       );
     }
 
-    const { data: matchweek, error } =
+    // Find OPEN gameweeks, oldest first.
+    const { data: openGameweeks, error } =
       await supabaseAdmin
         .from("matchweeks")
-        .select(
-          "matchweek_id, week_number, status"
-        )
-        .in("status", ["OPEN", "LOCKED"])
-        .order("week_number", {
-          ascending: false,
-        })
-        .limit(1)
-        .maybeSingle();
+        .select("matchweek_id, week_number")
+        .eq("status", "OPEN")
+        .order("week_number", { ascending: true });
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
-    if (!matchweek) {
+    if (!openGameweeks?.length) {
       return NextResponse.json({
         success: true,
-        message:
-          "No open or completed Gameweek is available to sync.",
+        message: "No open gameweeks are available to sync.",
         gameweekId: null,
-        dryRun: true,
       });
     }
 
-    const result = await processGameweek(
-      matchweek.matchweek_id,
-      {
-        dryRun: false,
-      }
-    );
+    // Find the oldest OPEN gameweek with completed fixtures.
+    for (const matchweek of openGameweeks) {
+      const { data: fixtures, error: fixtureError } =
+        await supabaseAdmin
+          .from("fixtures")
+          .select("fixture_id, finished, finished_provisional")
+          .eq("matchweek_id", matchweek.matchweek_id);
 
-    return NextResponse.json(result);
+      if (fixtureError) throw fixtureError;
+
+      const completedFixtures = (fixtures ?? []).filter(
+        (fixture) =>
+          fixture.finished === true ||
+          fixture.finished_provisional === true
+      );
+
+      if (completedFixtures.length === 0) {
+        continue;
+      }
+
+      console.log(
+        `Processing GW${matchweek.week_number}: ${completedFixtures.length}/${fixtures?.length ?? 0} fixtures completed.`
+      );
+
+      const result = await processGameweek(
+        matchweek.matchweek_id,
+        { dryRun: false }
+      );
+
+      return NextResponse.json({
+        ...result,
+        selectedGameweek: matchweek.week_number,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "No OPEN gameweeks currently have completed fixtures.",
+      gameweekId: null,
+    });
 
   } catch (err) {
-    console.error(
-      "GAMEWEEK SYNC ERROR:",
-      err
-    );
+    console.error("GAMEWEEK SYNC ERROR:", err);
 
     return NextResponse.json(
       {
