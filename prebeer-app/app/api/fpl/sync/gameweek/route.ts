@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { syncFixtures } from "@/services/fpl/fixtures";
 import { processGameweek } from "@/services/fpl/processGameweek";
 
 export async function GET(request: Request) {
@@ -22,7 +23,16 @@ export async function GET(request: Request) {
       );
     }
 
-    // Find OPEN gameweeks, oldest first.
+    // Step 1: Sync the latest FPL fixture data FIRST.
+    console.log("📅 Syncing FPL fixtures before checking gameweeks...");
+
+    const fixtureSyncResult = await syncFixtures();
+
+    console.log(
+      `✅ Fixtures synchronized: ${fixtureSyncResult.synced}`
+    );
+
+    // Step 2: Find OPEN gameweeks, oldest first.
     const { data: openGameweeks, error } =
       await supabaseAdmin
         .from("matchweeks")
@@ -36,11 +46,12 @@ export async function GET(request: Request) {
       return NextResponse.json({
         success: true,
         message: "No open gameweeks are available to sync.",
+        fixturesSynced: fixtureSyncResult.synced,
         gameweekId: null,
       });
     }
 
-    // Find the oldest OPEN gameweek with completed fixtures.
+    // Step 3: Find the oldest OPEN gameweek with completed fixtures.
     for (const matchweek of openGameweeks) {
       const { data: fixtures, error: fixtureError } =
         await supabaseAdmin
@@ -64,6 +75,7 @@ export async function GET(request: Request) {
         `Processing GW${matchweek.week_number}: ${completedFixtures.length}/${fixtures?.length ?? 0} fixtures completed.`
       );
 
+      // Step 4: Process scoring and gameweek performance.
       const result = await processGameweek(
         matchweek.matchweek_id,
         { dryRun: false }
@@ -71,6 +83,7 @@ export async function GET(request: Request) {
 
       return NextResponse.json({
         ...result,
+        fixturesSynced: fixtureSyncResult.synced,
         selectedGameweek: matchweek.week_number,
       });
     }
@@ -78,6 +91,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       message: "No OPEN gameweeks currently have completed fixtures.",
+      fixturesSynced: fixtureSyncResult.synced,
       gameweekId: null,
     });
 
