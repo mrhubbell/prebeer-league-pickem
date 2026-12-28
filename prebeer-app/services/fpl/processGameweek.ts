@@ -1,3 +1,4 @@
+import { syncPlayers } from "./players";
 import { syncFixtures } from "./fixtures";
 import { syncGameweekPerformance } from "./gameweekPerformanceSync";
 import { scoreGameweek } from "../scoreGameweekService";
@@ -35,15 +36,27 @@ export async function processGameweek(
   );
   console.log("");
 
-  /*
-   * -------------------------------------------------------
-   * 2. SYNC GAMEWEEK PERFORMANCE
-   * -------------------------------------------------------
-   */
+// -------------------------------------------------------
+// 2. SYNC PLAYERS
+// -------------------------------------------------------
 
-  console.log(
-    "⚽ Step 2: Syncing Gameweek performance..."
-  );
+console.log("👥 Step 2: Syncing players...");
+
+const playerResult = await syncPlayers();
+
+console.log(
+  `✅ Players synced: ${playerResult.synced}`
+);
+
+console.log("");
+
+// -------------------------------------------------------
+// 3. SYNC GAMEWEEK PERFORMANCE
+// -------------------------------------------------------
+
+console.log(
+  "⚽ Step 3: Syncing Gameweek performance..."
+);
 
   const performanceResult =
     await syncGameweekPerformance(
